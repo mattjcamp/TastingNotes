@@ -9,6 +9,7 @@ import { importLegacy, isLegacy, legacyPictures, previewLegacy, type LegacyPhoto
 import { migrate } from "./schema";
 import { wrapDb, type Sql } from "./sql";
 import * as structure from "./structure";
+import * as sync from "./sync";
 import type { ImportPreview, ImportResult } from "./types";
 import { makeThumb } from "./thumb";
 
@@ -92,6 +93,9 @@ const special = {
 
   exportBackup: async (o: Opened) => o.sqlite3.capi.sqlite3_js_db_export(o.db.pointer!),
 
+  syncSavePhoto: async (o: Opened, id: string, bytes: Uint8Array) =>
+    sync.storePhoto(o.sql, id, bytes, (await makeThumb(bytes))?.thumb ?? null),
+
   previewFile: (o: Opened, bytes: Uint8Array): Promise<ImportPreview> =>
     withFile(o, bytes, (file, kind) =>
       kind === "iphone" ? previewLegacy(o.sql, file) : previewBackup(o.sql, file),
@@ -111,7 +115,7 @@ const special = {
 export type Special = typeof special;
 
 const opened = open();
-const methods = { ...api, ...structure } as unknown as Record<
+const methods = { ...api, ...structure, ...sync } as unknown as Record<
   string,
   (sql: Sql, ...args: unknown[]) => unknown
 >;

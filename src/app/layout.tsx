@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { DbProvider } from "@/components/DbProvider";
 import ServiceWorker from "@/components/ServiceWorker";
+import SyncProvider from "@/components/SyncProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -25,7 +26,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-dvh">
         <div className="mx-auto min-h-dvh max-w-2xl pb-[calc(2rem+env(safe-area-inset-bottom))]">
           <ServiceWorker />
-          <DbProvider>{children}</DbProvider>
+          <DbProvider>
+            <SyncProvider>{children}</SyncProvider>
+          </DbProvider>
         </div>
       </body>
     </html>

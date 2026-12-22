@@ -4,11 +4,13 @@ export default function ConfirmDelete({
   ref,
   question,
   detail = "This can't be undone.",
+  action = "Delete",
   onConfirm,
 }: {
   ref: React.RefObject<HTMLDialogElement | null>;
   question: string;
   detail?: string;
+  action?: string;
   onConfirm: () => void;
 }) {
   return (
@@ -35,7 +37,7 @@ export default function ConfirmDelete({
             onConfirm();
           }}
         >
-          Delete
+          {action}
         </button>
       </div>
     </dialog>

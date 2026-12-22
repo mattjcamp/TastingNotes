@@ -27,6 +27,8 @@ export function BytesImage({
 
 export function StoredPhoto({ id, alt }: { id: string; alt: string }) {
   const { data } = useDb(() => call("getPhoto", id), [id]);
+  if (data === null)
+    return <p className="text-sm text-stone-500">This photo hasn&apos;t arrived on this device yet.</p>;
   if (!data) return null;
   return (
     <BytesImage

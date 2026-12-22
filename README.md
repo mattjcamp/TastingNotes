@@ -13,10 +13,14 @@ next.
 ```
 npm install
 npm run dev        # http://localhost:3000
-npm test           # database and formatting tests
+npm test           # database, sync and formatting tests
 npm run typecheck
 npm run build      # then `npm start`; offline use only works in this mode
 ```
+
+Accounts and sync are optional. To turn them on, copy `.env.local.example` to
+`.env.local` and fill in the two values from a Supabase project that has had
+`supabase/migrations/` applied to it.
 
 ## How it fits together
 
@@ -26,6 +30,13 @@ npm run build      # then `npm start`; offline use only works in this mode
   through `call()` in `client.ts`.
 - `src/lib/db/starters.ts`: the starter notebooks and pick lists from the iPhone
   app.
+- `src/lib/sync/`: syncing with an account. `engine.ts` has the steps,
+  `remote.ts` the Supabase calls, and `src/lib/db/sync.ts` the database's side.
+  The database notes every write in an `outbox` table until it has been sent.
+  The latest edit to each field wins.
+- `src/components/SyncProvider.tsx`: who is signed in, and when to sync.
+- `supabase/migrations/`: the cloud tables and the rules that keep each account
+  private. **A new column has to be added there and in `schema.ts`.**
 - `src/app/`: the screens. All are static pages, and `?id=` says which notebook
   or note to show.
 - `src/app/sw.js/`: the service worker, generated at build time with a list of

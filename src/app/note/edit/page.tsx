@@ -29,7 +29,7 @@ function EditNotePage() {
   async function done() {
     await flushSaves();
     // A note with nothing in it is dropped, so there's nothing to show.
-    await call("deleteEmptyNotes", notebook.id).catch(() => {});
+    await call("deleteNoteIfEmpty", note.id).catch(() => {});
     const kept = await call("getNote", note.id).catch(() => null);
     router.replace(kept ? `/note?id=${note.id}` : list);
   }

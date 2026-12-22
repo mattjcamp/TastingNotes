@@ -5,6 +5,7 @@ import { useState } from "react";
 import Header, { headerAction } from "@/components/Header";
 import { MoveButtons } from "@/components/ui";
 import { useSave } from "@/components/DbProvider";
+import { hasAccounts, useAccount } from "@/components/SyncProvider";
 import { StarterPicker } from "@/components/StarterPicker";
 import { call } from "@/lib/db/client";
 import { useDb } from "@/lib/useDb";
@@ -14,6 +15,8 @@ const link = "block w-fit rounded-lg px-3 py-2 text-sm font-medium text-rose-900
 export default function HomePage() {
   const save = useSave();
   const [arranging, setArranging] = useState(false);
+  const { user, info, status, otherOwner } = useAccount();
+  const firstSync = !!user && !info?.lastSynced && status.state === "syncing";
   const { data: notebooks, error, reload } = useDb(() => call("listNotebooks"), []);
 
   return (
@@ -27,7 +30,18 @@ export default function HomePage() {
       </Header>
       <main className="p-4">
         {error && <p className="text-red-700">{error}</p>}
-        {notebooks?.length === 0 && (
+        {hasAccounts && user && (otherOwner || status.state === "error") && (
+          <Link
+            href="/account"
+            className="mb-4 block rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            Your notes aren&apos;t syncing. <span className="font-medium underline">See why</span>
+          </Link>
+        )}
+        {notebooks?.length === 0 && firstSync && (
+          <p className="p-4 text-center text-stone-500">Getting your notes…</p>
+        )}
+        {notebooks?.length === 0 && !firstSync && (
           <>
             <h2 className="text-lg font-semibold">What do you want to take notes on?</h2>
             <p className="mb-4 mt-1 text-sm text-stone-600">
@@ -38,6 +52,11 @@ export default function HomePage() {
             <Link href="/data" className={`${link} mx-auto mt-6`}>
               Import from the iPhone app or a backup
             </Link>
+            {hasAccounts && (
+              <Link href="/account" className={`${link} mx-auto`}>
+                {user ? "Account and sync" : "Sign in to get your notes"}
+              </Link>
+            )}
           </>
         )}
         {!!notebooks?.length && (
@@ -85,6 +104,11 @@ export default function HomePage() {
               <Link href="/data" className={link}>
                 Back up or import
               </Link>
+              {hasAccounts && (
+                <Link href="/account" className={link}>
+                  {user ? "Account and sync" : "Sync across devices"}
+                </Link>
+              )}
             </div>
           </>
         )}
