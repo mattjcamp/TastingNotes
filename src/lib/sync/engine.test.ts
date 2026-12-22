@@ -347,6 +347,20 @@ describe("accounts", () => {
     expect(theirs.rows.size).toBe(0);
   });
 
+  it("keeps notes here after the account is deleted, ready for another", async () => {
+    await shared();
+    const before = a.everything();
+    sync.syncRelease(a.sql);
+    expect(a.everything()).toEqual(before);
+    const next = new Account();
+    const again = new Device(next, "someone new");
+    again.sql = a.sql;
+    await again.sync();
+    const c = new Device(next, "someone new");
+    await c.sync();
+    expect(c.everything()).toEqual(before);
+  });
+
   it("removes notes from the device without touching the account", async () => {
     await shared();
     const before = b.everything();

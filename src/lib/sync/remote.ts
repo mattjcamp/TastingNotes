@@ -1,9 +1,7 @@
 // The account's side of syncing. See supabase/migrations for the other end.
 import type { Row, SqlValue } from "../db/sql";
 import { Offline, type Remote } from "./engine";
-import { failure, supabase } from "./supabase";
-
-const BUCKET = "photos";
+import { BUCKET, failure, supabase } from "./supabase";
 
 // Postgres can't store these characters, and one would hold up the whole batch.
 const clean = (v: SqlValue) =>

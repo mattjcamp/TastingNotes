@@ -40,6 +40,8 @@ type Account = {
   syncNow: () => Promise<void>;
   // `then` runs before any more syncing.
   removeNotes: (then?: () => Promise<void>) => Promise<void>;
+  // Runs `work`, which deletes the account, and keeps the notes on this device.
+  leaveAccount: (work: () => Promise<void>) => Promise<void>;
 };
 
 const AccountContext = createContext<Account>({
@@ -52,6 +54,7 @@ const AccountContext = createContext<Account>({
   linkError: null,
   syncNow: async () => {},
   removeNotes: async () => {},
+  leaveAccount: async () => {},
 });
 export const useAccount = () => useContext(AccountContext);
 
@@ -228,6 +231,23 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
     [refresh],
   );
 
+  const leaveAccount = useCallback(
+    async (work: () => Promise<void>) => {
+      const signedInAs = current.current;
+      current.current = null; // or a sync could put photos back
+      try {
+        await running.current;
+        await work();
+      } catch (e) {
+        current.current ??= signedInAs;
+        throw e;
+      }
+      await call("syncRelease");
+      await refresh();
+    },
+    [refresh],
+  );
+
   const value = useMemo<Account>(
     () => ({
       user,
@@ -239,8 +259,9 @@ export default function SyncProvider({ children }: { children: React.ReactNode }
       linkError,
       syncNow,
       removeNotes,
+      leaveAccount,
     }),
-    [user, info, status, resetting, linkError, syncNow, removeNotes],
+    [user, info, status, resetting, linkError, syncNow, removeNotes, leaveAccount],
   );
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }
