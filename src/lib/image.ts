@@ -1,7 +1,8 @@
+import { THUMB, cropToFill } from "./crop";
+
 // Shrinks a photo before it's stored: a full-size one is several megabytes and
 // the notes may hold hundreds. Returns the photo and a small one for lists.
 const MAX_SIDE = 1600;
-const THUMB = { width: 180, height: 240 };
 
 async function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Uint8Array> {
   const blob = await new Promise<Blob | null>((resolve) =>
@@ -42,11 +43,7 @@ export async function preparePhoto(file: File) {
     const scale = Math.min(1, MAX_SIDE / Math.max(w, h));
     const full = draw(img, Math.round(w * scale), Math.round(h * scale), [0, 0, w, h]);
 
-    // The thumbnail fills its frame, cropping whichever side is too long.
-    const crop = Math.min(w / THUMB.width, h / THUMB.height);
-    const cw = THUMB.width * crop;
-    const ch = THUMB.height * crop;
-    const thumb = draw(img, THUMB.width, THUMB.height, [(w - cw) / 2, (h - ch) / 2, cw, ch]);
+    const thumb = draw(img, THUMB.width, THUMB.height, cropToFill(w, h));
 
     return {
       bytes: await toJpeg(full, 0.85),

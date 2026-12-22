@@ -3,10 +3,12 @@
 export default function ConfirmDelete({
   ref,
   question,
+  detail = "This can't be undone.",
   onConfirm,
 }: {
   ref: React.RefObject<HTMLDialogElement | null>;
   question: string;
+  detail?: string;
   onConfirm: () => void;
 }) {
   return (
@@ -16,7 +18,7 @@ export default function ConfirmDelete({
       className="m-auto w-[min(24rem,calc(100vw-2rem))] rounded-2xl bg-white p-5"
     >
       <p className="font-medium">{question}</p>
-      <p className="mt-1 text-sm text-stone-600">This can&apos;t be undone.</p>
+      <p className="mt-1 text-sm text-stone-600">{detail}</p>
       <div className="mt-5 flex justify-end gap-2">
         <button
           type="button"

@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSave } from "@/components/DbProvider";
-import ConfirmDelete from "@/components/ConfirmDelete";
 import Header, { headerAction, Missing } from "@/components/Header";
 import { BytesImage } from "@/components/Photo";
 import { call } from "@/lib/db/client";
@@ -50,7 +49,6 @@ function NotebookView({ id }: { id: string }) {
   const [search, setSearch] = useRemembered("sessionStorage", `search:${id}`, "");
   const [savedSort, setSort] = useRemembered("localStorage", `sort:${id}`, "newest");
   const [busy, setBusy] = useState(false);
-  const confirm = useRef<HTMLDialogElement>(null);
 
   const { data: notebook } = useDb(() => call("getNotebook", id), [id]);
   const hasRating = notebook?.sections.some((s) =>
@@ -151,22 +149,14 @@ function NotebookView({ id }: { id: string }) {
         </ul>
 
         {notebook && (
-          <button
-            type="button"
-            onClick={() => confirm.current?.showModal()}
-            className="mx-auto mt-10 block rounded-lg px-3 py-2 text-sm text-red-700"
+          <Link
+            href={`/notebook/edit?id=${id}`}
+            className="mx-auto mt-10 block w-fit rounded-lg px-3 py-2 text-sm font-medium text-rose-900"
           >
-            Delete this notebook
-          </button>
+            Customize this notebook
+          </Link>
         )}
       </main>
-      <ConfirmDelete
-        ref={confirm}
-        question={`Delete “${notebook?.name}” and every note in it?`}
-        onConfirm={async () => {
-          if (await save(call("deleteNotebook", id))) router.replace("/");
-        }}
-      />
     </>
   );
 }

@@ -20,8 +20,9 @@ npm run build      # then `npm start`; offline use only works in this mode
 
 ## How it fits together
 
-- `src/lib/db/`: the database. `schema.ts` has the tables, and `api.ts` has
-  every query. They run in a web worker (`worker.ts`), and screens reach them
+- `src/lib/db/`: the database. `schema.ts` has the tables, `api.ts` the queries,
+  `structure.ts` changes to notebooks and their fields, `legacy.ts` the iPhone
+  import, and `backup.ts` restoring. They run in a web worker (`worker.ts`), and screens reach them
   through `call()` in `client.ts`.
 - `src/lib/db/starters.ts`: the starter notebooks and pick lists from the iPhone
   app.

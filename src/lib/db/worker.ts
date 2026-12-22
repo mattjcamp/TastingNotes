@@ -3,17 +3,25 @@
 // file access SQLite needs off the main thread.
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import * as api from "./api";
+import { openBytes, type Db, type Sqlite3 } from "./bytes";
+import { isBackup, previewBackup, restoreBackup } from "./backup";
+import { importLegacy, isLegacy, legacyPictures, previewLegacy, type LegacyPhoto } from "./legacy";
 import { migrate } from "./schema";
 import { wrapDb, type Sql } from "./sql";
+import * as structure from "./structure";
+import type { ImportPreview, ImportResult } from "./types";
+import { makeThumb } from "./thumb";
 
 export type Request = { id: number; method: string; args: unknown[] };
 export type Response =
   | { id: number; ok: true; result: unknown }
   | { id: number; ok: false; error: string };
 
+type Opened = { sqlite3: Sqlite3; db: Db; sql: Sql; persistent: boolean };
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function open(): Promise<{ sql: Sql; persistent: boolean }> {
+async function open(): Promise<Opened> {
   const sqlite3 = await sqlite3InitModule();
   const hasOpfs =
     typeof navigator.storage?.getDirectory === "function" &&
@@ -23,9 +31,10 @@ async function open(): Promise<{ sql: Sql; persistent: boolean }> {
     ));
 
   if (!hasOpfs) {
-    const sql = wrapDb(new sqlite3.oo1.DB(":memory:"));
+    const db = new sqlite3.oo1.DB(":memory:");
+    const sql = wrapDb(db);
     migrate(sql);
-    return { sql, persistent: false };
+    return { sqlite3, db, sql, persistent: false };
   }
 
   // A page that was just closed can hold the files for a moment longer, so
@@ -41,9 +50,10 @@ async function open(): Promise<{ sql: Sql; persistent: boolean }> {
         forceReinitIfPreviouslyFailed: true,
       };
       const pool = await sqlite3.installOpfsSAHPoolVfs(options);
-      const sql = wrapDb(new pool.OpfsSAHPoolDb("/tasting-notes.sqlite3"));
+      const db = new pool.OpfsSAHPoolDb("/tasting-notes.sqlite3") as Db;
+      const sql = wrapDb(db);
       migrate(sql);
-      return { sql, persistent: true };
+      return { sqlite3, db, sql, persistent: true };
     } catch (e) {
       const busy = /NoModificationAllowed|Access Handle|createSyncAccessHandle/i.test(
         `${(e as Error)?.name} ${(e as Error)?.message}`,
@@ -54,8 +64,54 @@ async function open(): Promise<{ sql: Sql; persistent: boolean }> {
   }
 }
 
+// Opens a file someone picked as a separate, temporary database.
+async function withFile<T>(
+  { sqlite3 }: Opened,
+  bytes: Uint8Array,
+  use: (file: Sql, kind: ImportPreview["kind"]) => T | Promise<T>,
+): Promise<T> {
+  const db = openBytes(sqlite3, bytes);
+  try {
+    const file = wrapDb(db);
+    if (file.all("PRAGMA quick_check")[0]?.quick_check !== "ok")
+      throw new Error("That file is damaged, so nothing was imported.");
+    if (isLegacy(file)) return await use(file, "iphone");
+    if (isBackup(file)) {
+      migrate(file); // it may be from an older version of the app
+      return await use(file, "backup");
+    }
+    throw new Error("That isn't a Tasting Notes file.");
+  } finally {
+    db.close();
+  }
+}
+
+// These need more than the open database, or have to wait for something.
+const special = {
+  open: async (o: Opened) => ({ persistent: o.persistent }),
+
+  exportBackup: async (o: Opened) => o.sqlite3.capi.sqlite3_js_db_export(o.db.pointer!),
+
+  previewFile: (o: Opened, bytes: Uint8Array): Promise<ImportPreview> =>
+    withFile(o, bytes, (file, kind) =>
+      kind === "iphone" ? previewLegacy(o.sql, file) : previewBackup(o.sql, file),
+    ),
+
+  importFile: (o: Opened, bytes: Uint8Array, keys: string[]): Promise<ImportResult> =>
+    withFile(o, bytes, async (file, kind) => {
+      if (kind === "backup") return restoreBackup(o.sql, file, keys);
+      const photos = new Map<number, LegacyPhoto>();
+      for (const { pk, bytes } of legacyPictures(file, keys)) {
+        const photo = await makeThumb(bytes);
+        if (photo) photos.set(pk, photo);
+      }
+      return importLegacy(o.sql, file, keys, photos);
+    }),
+};
+export type Special = typeof special;
+
 const opened = open();
-const methods = api as unknown as Record<
+const methods = { ...api, ...structure } as unknown as Record<
   string,
   (sql: Sql, ...args: unknown[]) => unknown
 >;
@@ -64,8 +120,13 @@ self.onmessage = async (e: MessageEvent<Request>) => {
   const { id, method, args } = e.data;
   let reply: Response;
   try {
-    const { sql, persistent } = await opened;
-    const result = method === "open" ? { persistent } : methods[method](sql, ...args);
+    const o = await opened;
+    const result =
+      method in special
+        ? await (special as unknown as Record<string, (o: Opened, ...a: unknown[]) => unknown>)[
+            method
+          ](o, ...args)
+        : methods[method](o.sql, ...args);
     reply = { id, ok: true, result };
   } catch (err) {
     reply = { id, ok: false, error: err instanceof Error ? err.message : String(err) };
