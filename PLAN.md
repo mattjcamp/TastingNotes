@@ -8,5 +8,5 @@
 3. **Accounts and sync (built).** Optional sign-up, with a full private copy of notes and
    photos in Supabase that syncs across devices. Leaves room for sharing.
 4. **Release (under way).** Account deletion, a privacy page and a warning about
-   Safari erasing notes are built. Still to do: hosting, an email service so that
+   Safari erasing notes are built. It is online at tastingnotes.mattjcamp.com. Still to do: an email service so that
    sign-up links reach everyone, and testing on real phones.
