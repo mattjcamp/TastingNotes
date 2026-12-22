@@ -23,8 +23,12 @@ export const now = () => Date.now();
 export const str = (v: SqlValue) => (v == null ? null : String(v));
 export const num = (v: SqlValue) => (v == null ? null : Number(v));
 
+// The ids of a note's values, the same on every device.
+export const valueId = (noteId: string, fieldId: string) => `${noteId}:${fieldId}`;
+export const choiceId = (value: string, optionId: string) => `${value}:${optionId}`;
+
 // A note counts as filled in once any field holds something.
-const HAS_CONTENT = `(
+export const HAS_CONTENT = `(
   EXISTS (SELECT 1 FROM note_values v WHERE v.note_id = n.id
           AND (v.text_value IS NOT NULL OR v.number_value IS NOT NULL))
   OR EXISTS (SELECT 1 FROM note_value_options vo
@@ -242,10 +246,13 @@ export function addOption(sql: Sql, fieldId: string, label: string): Option {
 export function createNote(sql: Sql, notebookId: string): string {
   const id = newId();
   const t = now();
-  sql.run(
-    "INSERT INTO notes (id, notebook_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
-    [id, notebookId, t, t],
-  );
+  sql.transaction(() => {
+    sql.run("INSERT INTO drafts (note_id) VALUES (?)", [id]);
+    sql.run(
+      "INSERT INTO notes (id, notebook_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+      [id, notebookId, t, t],
+    );
+  });
   return id;
 }
 
@@ -306,17 +313,13 @@ function touchNote(sql: Sql, noteId: string, t: number) {
 
 // Creates the note's row for a field if it isn't there yet; returns its id.
 function ensureValue(sql: Sql, noteId: string, fieldId: string, t: number): string {
+  const id = valueId(noteId, fieldId);
   sql.run(
     `INSERT INTO note_values (id, note_id, field_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?) ON CONFLICT (note_id, field_id) DO NOTHING`,
-    [newId(), noteId, fieldId, t, t],
+     VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    [id, noteId, fieldId, t, t],
   );
-  return String(
-    sql.all("SELECT id FROM note_values WHERE note_id = ? AND field_id = ?", [
-      noteId,
-      fieldId,
-    ])[0].id,
-  );
+  return id;
 }
 
 export function setText(
@@ -364,13 +367,13 @@ export function setOption(
 ): void {
   const t = now();
   sql.transaction(() => {
-    const valueId = ensureValue(sql, noteId, fieldId, t);
+    const value = ensureValue(sql, noteId, fieldId, t);
     sql.run(
       `INSERT INTO note_value_options (id, note_value_id, option_id, created_at, updated_at, deleted_at)
        VALUES (?1, ?2, ?3, ?4, ?4, ?5)
-       ON CONFLICT (note_value_id, option_id)
+       ON CONFLICT (id)
        DO UPDATE SET deleted_at = ?5, updated_at = ?4`,
-      [newId(), valueId, optionId, t, chosen ? null : t],
+      [choiceId(value, optionId), value, optionId, t, chosen ? null : t],
     );
     touchNote(sql, noteId, t);
   });
@@ -428,14 +431,23 @@ export function deleteNote(sql: Sql, id: string): void {
 
 // "+ New note" creates the note straight away so that every edit can be saved
 // as it's made. One that was backed out of with nothing in it is hidden from
-// lists, and removed here.
+// lists, and removed here. Only a note started on this device counts: one from
+// another device may just not have arrived in full yet.
 export function deleteEmptyNotes(sql: Sql, notebookId: string): void {
-  const t = now();
-  sql.run(
-    `UPDATE notes AS n SET deleted_at = ?, updated_at = ?
-     WHERE n.notebook_id = ? AND n.deleted_at IS NULL AND NOT ${HAS_CONTENT}`,
-    [t, t, notebookId],
-  );
+  sql.transaction(() => {
+    for (const n of sql.all(
+      `SELECT n.id FROM notes n JOIN drafts d ON d.note_id = n.id
+       WHERE n.notebook_id = ? AND n.deleted_at IS NULL AND NOT ${HAS_CONTENT}`,
+      [notebookId],
+    ))
+      markNoteDeleted(sql, String(n.id), now());
+  });
+}
+
+// For leaving the edit screen, where an older note may have been emptied.
+export function deleteNoteIfEmpty(sql: Sql, id: string): void {
+  if (sql.all(`SELECT 1 FROM notes n WHERE n.id = ? AND NOT ${HAS_CONTENT}`, [id]).length)
+    deleteNote(sql, id);
 }
 
 export function listNotes(
@@ -474,7 +486,8 @@ export function listNotes(
   const notes = sql.all(
     `SELECT n.id,
        (SELECT p.thumb FROM photos p WHERE p.note_id = n.id
-        AND p.field_id = ?${bind.length} AND p.deleted_at IS NULL LIMIT 1) AS thumb
+        AND p.field_id = ?${bind.length} AND p.deleted_at IS NULL
+        ORDER BY p.created_at DESC LIMIT 1) AS thumb
      FROM notes n WHERE ${where} ORDER BY ${order} n.created_at DESC, n.rowid DESC`,
     bind,
   );

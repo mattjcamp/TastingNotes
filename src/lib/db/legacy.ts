@@ -1,6 +1,6 @@
 // Reads a notes file from the original iPhone app (paddb.sql, which is a SQLite
 // database whatever its name says) into the current tables.
-import { newId, now, num, str } from "./api";
+import { choiceId, newId, now, num, str, valueId } from "./api";
 import type { Row, Sql, SqlValue } from "./sql";
 import { STARTERS } from "./starters";
 import type { FieldType, ImportPreview, ImportResult } from "./types";
@@ -258,13 +258,13 @@ export function importLegacy(
             continue;
           }
 
-          const valueId = newId();
+          const value = valueId(noteId, field.id);
           const shown =
             number != null && Number.isFinite(number) && !(field.type === "stars" && number <= 0)
               ? number
               : null;
           insert("note_values", {
-            id: valueId,
+            id: value,
             note_id: noteId,
             field_id: field.id,
             text_value:
@@ -288,8 +288,8 @@ export function importLegacy(
               if (!option || option.fieldPk !== fieldPk || chosen.has(option.id)) continue;
               chosen.add(option.id);
               insert("note_value_options", {
-                id: newId(),
-                note_value_id: valueId,
+                id: choiceId(value, option.id),
+                note_value_id: value,
                 option_id: option.id,
                 ...stamp,
               });

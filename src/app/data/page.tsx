@@ -41,9 +41,8 @@ function Backup() {
     <section>
       <h2 className="text-lg font-semibold">Back up</h2>
       <p className="mb-3 mt-1 text-sm text-stone-600">
-        Save a copy of every notebook, note and photo as one file. Your notes are
-        only on this device, so keep the file somewhere else. Anyone who has it
-        can read your notes.
+        Save a copy of every notebook, note and photo as one file. Keep the
+        file somewhere other than this device. Anyone who has it can read your notes.
       </p>
       <button type="button" onClick={backUp} disabled={state.busy} className={primary}>
         {state.busy ? "Preparing…" : "Save a backup"}

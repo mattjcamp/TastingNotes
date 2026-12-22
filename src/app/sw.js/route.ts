@@ -8,7 +8,16 @@ import { createHash } from "node:crypto";
 // which is also how browsers notice that there is a new version.
 export const dynamic = "force-static";
 
-const PAGES = ["/", "/notebook", "/notebook/new", "/note", "/note/edit", "/notebook/edit", "/data"];
+const PAGES = [
+  "/",
+  "/notebook",
+  "/notebook/new",
+  "/notebook/edit",
+  "/note",
+  "/note/edit",
+  "/data",
+  "/account",
+];
 const EXTRAS = [
   "/manifest.webmanifest",
   "/icon-192.png",

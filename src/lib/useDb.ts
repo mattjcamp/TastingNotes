@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { dbEvents } from "./db/client";
 
 // Runs a database query when a screen opens and whenever `deps` change. `data`
-// is undefined while the first answer is on its way.
+// is undefined while the first answer is on its way. It also runs again when sync
+// brings in something new.
 export function useDb<T>(query: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -27,5 +29,9 @@ export function useDb<T>(query: () => Promise<T>, deps: unknown[]) {
   }, [...deps, round]);
 
   const reload = useCallback(() => setRound((r) => r + 1), []);
+  useEffect(() => {
+    dbEvents.addEventListener("synced", reload);
+    return () => dbEvents.removeEventListener("synced", reload);
+  }, [reload]);
   return { data, error, reload };
 }

@@ -13,6 +13,41 @@ import type { Sql } from "./sql";
 // marked with deleted_at rather than removed, so a deletion can sync too.
 //
 // To change the schema, append a migration. Never edit one that has shipped.
+export const SYNCED_TABLES = [
+  "notebooks",
+  "sections",
+  "fields",
+  "options",
+  "notes",
+  "note_values",
+  "note_value_options",
+  "photos",
+] as const;
+export type SyncedTable = (typeof SYNCED_TABLES)[number];
+
+// Every write is noted in `outbox` until it has been sent. `rev` tells whether
+// a row was edited again while it was being sent. Writes that sync itself makes
+// set `applying`, so what arrives isn't sent straight back.
+const syncTriggers = (t: SyncedTable) => `
+  CREATE TRIGGER ${t}_added AFTER INSERT ON ${t}
+  WHEN (SELECT applying FROM sync_state) = 0 BEGIN
+    INSERT INTO outbox (table_name, row_id) VALUES ('${t}', NEW.id)
+      ON CONFLICT (table_name, row_id) DO UPDATE SET rev = rev + 1;
+  END;
+  CREATE TRIGGER ${t}_changed AFTER UPDATE ON ${t}
+  WHEN (SELECT applying FROM sync_state) = 0 BEGIN
+    INSERT INTO outbox (table_name, row_id) VALUES ('${t}', NEW.id)
+      ON CONFLICT (table_name, row_id) DO UPDATE SET rev = rev + 1;
+  END;
+  -- An edit always counts as later than the version it was made to, even if
+  -- this device's clock is behind the one that made that version.
+  CREATE TRIGGER ${t}_later AFTER UPDATE ON ${t}
+  WHEN (SELECT applying FROM sync_state) = 0 AND NEW.updated_at <= OLD.updated_at BEGIN
+    UPDATE ${t} SET updated_at = OLD.updated_at + 1 WHERE id = NEW.id;
+  END;
+  INSERT INTO outbox (table_name, row_id) SELECT '${t}', id FROM ${t};
+`;
+
 const MIGRATIONS: string[] = [
   `
   CREATE TABLE notebooks (
@@ -108,18 +143,56 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX photos_note ON photos(note_id, field_id);
   `,
+
+  // Syncing. The ids of a note's values are now made from what they belong to,
+  // so two devices that fill in the same field are editing the same row.
+  `
+  PRAGMA defer_foreign_keys = ON;
+  UPDATE note_value_options SET note_value_id =
+    (SELECT v.note_id || ':' || v.field_id FROM note_values v WHERE v.id = note_value_id);
+  UPDATE note_value_options SET id = note_value_id || ':' || option_id;
+  UPDATE note_values SET id = note_id || ':' || field_id;
+
+  -- One row. \`owner\` is the account these notes sync with, and \`cursor\` the
+  -- last change received from it.
+  CREATE TABLE sync_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    owner TEXT,
+    cursor INTEGER NOT NULL DEFAULT 0,
+    last_synced INTEGER,
+    applying INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO sync_state (id) VALUES (1);
+
+  CREATE TABLE outbox (
+    table_name TEXT NOT NULL,
+    row_id TEXT NOT NULL,
+    rev INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (table_name, row_id)
+  ) WITHOUT ROWID;
+
+  -- New notes that have never had anything in them. These aren't sent.
+  CREATE TABLE drafts (note_id TEXT PRIMARY KEY NOT NULL) WITHOUT ROWID;
+  INSERT INTO drafts SELECT n.id FROM notes n WHERE n.deleted_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.note_id = n.id AND p.deleted_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM note_values v WHERE v.note_id = n.id
+      AND (v.text_value IS NOT NULL OR v.number_value IS NOT NULL
+        OR EXISTS (SELECT 1 FROM note_value_options vo
+                   WHERE vo.note_value_id = v.id AND vo.deleted_at IS NULL)));
+  ` + SYNCED_TABLES.map(syncTriggers).join(""),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
-export function migrate(sql: Sql): void {
+// `upTo` is for tests that start from an older version.
+export function migrate(sql: Sql, upTo = SCHEMA_VERSION): void {
   sql.run("PRAGMA foreign_keys = ON");
   const current = Number(sql.all("PRAGMA user_version")[0].user_version);
   if (current > SCHEMA_VERSION) {
     // An older build opened a database that a newer one has upgraded.
     throw new Error("These notes were saved by a newer version of the app.");
   }
-  for (let v = current; v < SCHEMA_VERSION; v++) {
+  for (let v = current; v < upTo; v++) {
     sql.transaction(() => {
       sql.run(MIGRATIONS[v]);
       sql.run(`PRAGMA user_version = ${v + 1}`);
