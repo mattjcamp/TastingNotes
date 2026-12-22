@@ -177,6 +177,9 @@ function SignIn() {
         {sent && (
           <p role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-900">
             {sent}
+            <span className="mt-2 block">
+              It can take a few minutes. If it doesn&apos;t arrive, check your Spam folder.
+            </span>
           </p>
         )}
         <button type="submit" disabled={busy} className={primary}>
