@@ -37,14 +37,16 @@ export const HAS_CONTENT = `(
   OR EXISTS (SELECT 1 FROM photos p WHERE p.note_id = n.id AND p.deleted_at IS NULL)
 )`;
 
-// The chosen options of one note field, as "Merlot, Shiraz" in list order.
+// The chosen options of one note field, as "Merlot, Shiraz" in list order. The
+// tables in here need names of their own: `note` and `field` are columns of the
+// query around it, and would otherwise be read as this one's.
 const optionLabels = (note: string, field: string) => `(
   SELECT group_concat(label, ', ') FROM (
-    SELECT o.label FROM note_values v
-    JOIN note_value_options vo ON vo.note_value_id = v.id AND vo.deleted_at IS NULL
-    JOIN options o ON o.id = vo.option_id AND o.deleted_at IS NULL
-    WHERE v.note_id = ${note} AND v.field_id = ${field}
-    ORDER BY o.sort_order, o.label))`;
+    SELECT opt.label FROM note_values val
+    JOIN note_value_options pick ON pick.note_value_id = val.id AND pick.deleted_at IS NULL
+    JOIN options opt ON opt.id = pick.option_id AND opt.deleted_at IS NULL
+    WHERE val.note_id = ${note} AND val.field_id = ${field}
+    ORDER BY opt.sort_order, opt.label))`;
 
 // One field across a notebook's notes (or a single note), as its display text.
 const summaryRows = (sql: Sql, where: string, bind: SqlValue[]) =>

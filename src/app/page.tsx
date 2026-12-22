@@ -63,7 +63,7 @@ export default function HomePage() {
         )}
         {!!notebooks?.length && (
           <>
-            <ul className="grid gap-2">
+            <ul className="grid grid-cols-1 gap-2">
               {notebooks.map((n, i) => (
                 <li
                   key={n.id}

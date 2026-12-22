@@ -113,6 +113,26 @@ describe("notes", () => {
     ]);
   });
 
+  it("shows each note only its own choices", () => {
+    const nb = notebook("wine");
+    const type = field(nb, "Wine Type");
+    const region = field(nb, "Region");
+    const red = wine(nb, "Example Red");
+    api.setOption(sql, red, type.id, option(type, "Red"), true);
+    api.setOption(sql, red, region.id, option(region, "Italy"), true);
+    const white = wine(nb, "Example White");
+    api.setOption(sql, white, type.id, option(type, "White"), true);
+    api.setOption(sql, white, type.id, option(type, "Sparkling"), true);
+
+    const shown = Object.fromEntries(
+      api.listNotes(sql, nb.id).map((n) => [n.title, n.details.map((d) => d.text)]),
+    );
+    expect(shown).toEqual({
+      "Example Red": ["Red"],
+      "Example White": ["White, Sparkling"],
+    });
+  });
+
   it("clears values, choices and photos", () => {
     const nb = notebook("wine");
     const id = wine(nb, "Example", 3);

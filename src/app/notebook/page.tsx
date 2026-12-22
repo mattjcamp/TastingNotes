@@ -109,7 +109,7 @@ function NotebookView({ id }: { id: string }) {
             {search.trim() ? "No notes match your search." : "No notes yet."}
           </p>
         )}
-        <ul className="grid gap-2">
+        <ul className="grid grid-cols-1 gap-2">
           {notes?.map((n) => (
             <li key={n.id}>
               <Link
