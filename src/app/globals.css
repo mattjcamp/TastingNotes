@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+:root {
+  --background: #faf8f6;
+  --foreground: #1c1917;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+/* Larger type on phones, as in the Recipe App. It also keeps inputs above the
+   16px below which iOS Safari zooms in on a focused field. */
+@media (max-width: 639px) {
+  :root {
+    --text-xs: 0.875rem;
+    --text-sm: 1.0625rem;
+    --text-base: 1.1875rem;
+    --text-lg: 1.3125rem;
+    --text-xl: 1.4375rem;
+  }
+  body {
+    font-size: var(--text-base);
+    line-height: 1.5;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(28 25 23 / 0.45);
+}

@@ -1,7 +1,38 @@
-TastingNotes Version 3
-======================
+# Tasting Notes
 
-This is the original version of Tasting Notes that was updated to iOS 6 a while back.  Right now I'm updating this app
-to iOS 7 while removing features that are no longer needed as much (Google Analytics and Dropbox).  The UI is being simplied to match iOS 7 expectations and also to anticipate the likely move to iOS 8 in the summer and fall.
+A customizable tasting journal for wine, beer, whiskey, coffee and anything
+else. It's a web version of my original iPhone app, whose source is in
+[`ios/`](ios/).
 
-This version of Tasting Notes uses a SQLite database to support the customizable notebook model.  I have also created a Core Data version of this service in another project.  In the future, I may switch this model but I haven't yet decided if that is a good idea considering the amount of integration the current model has.
+Notes are kept in a SQLite database inside the browser, so the app works with no
+account and no connection. See [PLAN.md](PLAN.md) for what's built and what's
+next.
+
+## Run it
+
+```
+npm install
+npm run dev        # http://localhost:3000
+npm test           # database and formatting tests
+npm run typecheck
+npm run build      # then `npm start`; offline use only works in this mode
+```
+
+## How it fits together
+
+- `src/lib/db/`: the database. `schema.ts` has the tables, and `api.ts` has
+  every query. They run in a web worker (`worker.ts`), and screens reach them
+  through `call()` in `client.ts`.
+- `src/lib/db/starters.ts`: the starter notebooks and pick lists from the iPhone
+  app.
+- `src/app/`: the screens. All are static pages, and `?id=` says which notebook
+  or note to show.
+- `src/app/sw.js/`: the service worker, generated at build time with a list of
+  every file in the app. **A new page has to be added to `PAGES` in `route.ts`**
+  to work offline.
+- `src/components/DbProvider.tsx`: opens the database, one window at a time.
+
+## Private data
+
+This repository is public. Never commit a real notes database, such as an old
+`paddb.sql`. `.gitignore` covers the usual file types.
