@@ -1,10 +1,14 @@
 // The page's side of the database worker.
 import type * as api from "./api";
-import type { Request, Response } from "./worker";
+import type * as structure from "./structure";
+import type { Request, Response, Special } from "./worker";
 
-type Api = typeof api;
-type Args<K extends keyof Api> = Api[K] extends (sql: never, ...a: infer A) => unknown
+type Api = typeof api & typeof structure & Special;
+type Args<K extends keyof Api> = Api[K] extends (db: never, ...a: infer A) => unknown
   ? A
+  : never;
+type Result<K extends keyof Api> = Api[K] extends (...a: never[]) => infer R
+  ? Awaited<R>
   : never;
 
 let worker: Worker | null = null;
@@ -40,7 +44,7 @@ export function openDatabase(): Promise<{ persistent: boolean }> {
     };
     worker.onerror = (e) => failAll(e.message || "The database couldn't start.");
   }
-  return send("open", []) as Promise<{ persistent: boolean }>;
+  return call("open");
 }
 
 export function closeDatabase() {
@@ -49,9 +53,6 @@ export function closeDatabase() {
   failAll("The notebook database was closed.");
 }
 
-export function call<K extends keyof Api>(
-  method: K,
-  ...args: Args<K>
-): Promise<ReturnType<Api[K]>> {
-  return send(method, args) as Promise<ReturnType<Api[K]>>;
+export function call<K extends keyof Api>(method: K, ...args: Args<K>): Promise<Result<K>> {
+  return send(method, args) as Promise<Result<K>>;
 }

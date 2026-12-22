@@ -64,7 +64,7 @@ describe("starter notebooks", () => {
         fields: s.fields.map((f) => [f.title, f.type, f.options ?? []]),
       })),
     );
-    expect(nb.titleFieldId).toBe(nb.sections[0].fields[0].id);
+    expect(nb.summary.title).toBe(nb.sections[0].fields[0].id);
   });
 });
 

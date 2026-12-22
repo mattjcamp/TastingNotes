@@ -1,6 +1,7 @@
 // Everything the screens can ask of the database. These run inside the worker
 // and are called from the page through `call` in ./client.
-import type { Sql, SqlValue } from "./sql";
+import { formatValue } from "../format";
+import type { Row, Sql, SqlValue } from "./sql";
 import { STARTERS } from "./starters";
 import type {
   Field,
@@ -17,10 +18,10 @@ import type {
   SummaryDetail,
 } from "./types";
 
-const newId = () => crypto.randomUUID();
-const now = () => Date.now();
-const str = (v: SqlValue) => (v == null ? null : String(v));
-const num = (v: SqlValue) => (v == null ? null : Number(v));
+export const newId = () => crypto.randomUUID();
+export const now = () => Date.now();
+export const str = (v: SqlValue) => (v == null ? null : String(v));
+export const num = (v: SqlValue) => (v == null ? null : Number(v));
 
 // A note counts as filled in once any field holds something.
 const HAS_CONTENT = `(
@@ -40,6 +41,21 @@ const optionLabels = (note: string, field: string) => `(
     JOIN options o ON o.id = vo.option_id AND o.deleted_at IS NULL
     WHERE v.note_id = ${note} AND v.field_id = ${field}
     ORDER BY o.sort_order, o.label))`;
+
+// One field across a notebook's notes (or a single note), as its display text.
+const summaryRows = (sql: Sql, where: string, bind: SqlValue[]) =>
+  sql.all(
+    `SELECT v.note_id, f.type, v.number_value,
+       CASE f.type WHEN 'list' THEN ${optionLabels("v.note_id", "v.field_id")}
+       ELSE v.text_value END AS text
+     FROM note_values v
+     JOIN fields f ON f.id = v.field_id AND f.deleted_at IS NULL
+     JOIN notes n ON n.id = v.note_id AND n.deleted_at IS NULL
+     WHERE ${where}`,
+    bind,
+  );
+const rowText = (r: Row) =>
+  formatValue(r.type as FieldType, str(r.text), num(r.number_value));
 
 /* ------------------------------ notebooks ------------------------------ */
 
@@ -171,7 +187,13 @@ export function getNotebook(sql: Sql, id: string): Notebook | null {
     id,
     name: String(nb.name),
     icon: String(nb.icon),
-    titleFieldId: str(nb.title_field_id),
+    summary: {
+      title: str(nb.title_field_id),
+      photo: str(nb.photo_field_id),
+      detail1: str(nb.detail1_field_id),
+      detail2: str(nb.detail2_field_id),
+      detail3: str(nb.detail3_field_id),
+    },
     sections,
   };
 }
@@ -229,13 +251,16 @@ export function createNote(sql: Sql, notebookId: string): string {
 
 export function getNote(sql: Sql, id: string): Note | null {
   const note = sql.all(
-    `SELECT n.id, n.notebook_id, v.text_value AS title FROM notes n
+    `SELECT n.id, n.notebook_id, b.title_field_id FROM notes n
      JOIN notebooks b ON b.id = n.notebook_id AND b.deleted_at IS NULL
-     LEFT JOIN note_values v ON v.note_id = n.id AND v.field_id = b.title_field_id
      WHERE n.id = ? AND n.deleted_at IS NULL`,
     [id],
   )[0];
   if (!note) return null;
+  const title = summaryRows(sql, "v.note_id = ? AND v.field_id = ?", [
+    id,
+    note.title_field_id,
+  ])[0];
 
   const values: Record<string, FieldValue> = {};
   const at = (fieldId: SqlValue) =>
@@ -270,7 +295,7 @@ export function getNote(sql: Sql, id: string): Note | null {
   return {
     id,
     notebookId: String(note.notebook_id),
-    title: str(note.title) ?? "",
+    title: (title && rowText(title)) ?? "",
     values,
   };
 }
@@ -352,7 +377,7 @@ export function setOption(
 }
 
 // Deleted photos keep their row, so the deletion can sync, but not their bytes.
-function clearPhotos(sql: Sql, where: string, bind: SqlValue[], t: number) {
+export function clearPhotos(sql: Sql, where: string, bind: SqlValue[], t: number) {
   sql.run(
     `UPDATE photos SET bytes = NULL, thumb = NULL, deleted_at = ?, updated_at = ?
      WHERE deleted_at IS NULL AND ${where}`,
@@ -442,40 +467,41 @@ export function listNotes(
   const rating = `(SELECT max(v.number_value) FROM note_values v
     JOIN fields f ON f.id = v.field_id AND f.deleted_at IS NULL
     WHERE v.note_id = n.id AND f.type IN ('stars', 'points100'))`;
-  const order = {
-    newest: "n.created_at DESC, n.rowid DESC",
-    title: "title IS NULL, title COLLATE NOCASE, n.created_at DESC",
-    rating: `${rating} IS NULL, ${rating} DESC, n.created_at DESC`,
-  }[opts.sort ?? "newest"];
+  const order =
+    opts.sort === "rating" ? `${rating} IS NULL, ${rating} DESC, ` : "";
 
-  bind.push(str(nb.title_field_id), str(nb.photo_field_id));
-  const titleParam = `?${bind.length - 1}`;
-  const photoParam = `?${bind.length}`;
+  bind.push(str(nb.photo_field_id));
   const notes = sql.all(
     `SELECT n.id,
-       (SELECT v.text_value FROM note_values v
-        WHERE v.note_id = n.id AND v.field_id = ${titleParam}) AS title,
        (SELECT p.thumb FROM photos p WHERE p.note_id = n.id
-        AND p.field_id = ${photoParam} AND p.deleted_at IS NULL LIMIT 1) AS thumb
-     FROM notes n WHERE ${where} ORDER BY ${order}`,
+        AND p.field_id = ?${bind.length} AND p.deleted_at IS NULL LIMIT 1) AS thumb
+     FROM notes n WHERE ${where} ORDER BY ${order} n.created_at DESC, n.rowid DESC`,
     bind,
   );
 
-  // The notebook's detail fields, for every note at once.
+  // The notebook's summary fields, for every note at once.
+  const field = (slot: string) =>
+    nb[slot] == null
+      ? []
+      : summaryRows(sql, "n.notebook_id = ? AND v.field_id = ?", [notebookId, nb[slot]]);
+
+  const titles = new Map(field("title_field_id").map((r) => [String(r.note_id), r]));
+  if (opts.sort === "title") {
+    // By what's stored rather than shown, so that dates and numbers sort properly.
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    const key = (n: Row) => {
+      const r = titles.get(String(n.id));
+      return r ? String(r.text ?? r.number_value ?? "") : "";
+    };
+    notes.sort((a, b) => {
+      const [x, y] = [key(a), key(b)];
+      return x && y ? collator.compare(x, y) : Number(!x) - Number(!y);
+    });
+  }
+
   const details = new Map<string, SummaryDetail[]>();
   for (const slot of ["detail1_field_id", "detail2_field_id", "detail3_field_id"]) {
-    const fieldId = str(nb[slot]);
-    if (!fieldId) continue;
-    for (const d of sql.all(
-      `SELECT v.note_id, f.type, v.number_value,
-         CASE f.type WHEN 'list' THEN ${optionLabels("v.note_id", "v.field_id")}
-         ELSE v.text_value END AS text
-       FROM note_values v
-       JOIN fields f ON f.id = v.field_id AND f.deleted_at IS NULL
-       JOIN notes n ON n.id = v.note_id AND n.notebook_id = ? AND n.deleted_at IS NULL
-       WHERE v.field_id = ?`,
-      [notebookId, fieldId],
-    )) {
+    for (const d of field(slot)) {
       if (d.text == null && d.number_value == null) continue;
       const key = String(d.note_id);
       if (!details.has(key)) details.set(key, []);
@@ -489,7 +515,7 @@ export function listNotes(
 
   return notes.map((n) => ({
     id: String(n.id),
-    title: str(n.title) ?? "",
+    title: (titles.has(String(n.id)) && rowText(titles.get(String(n.id))!)) || "",
     details: details.get(String(n.id)) ?? [],
     thumb: n.thumb instanceof Uint8Array ? n.thumb : null,
   }));

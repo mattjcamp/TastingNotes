@@ -32,12 +32,12 @@ function NotePage() {
   const { note, notebook } = data;
   const list = `/notebook?id=${notebook.id}`;
 
-  // Only what's been filled in; the title is already in the header.
+  // Only what's been filled in. A short text title is already in the header.
   const sections = notebook.sections
     .map((s) => ({
       ...s,
       shown: s.fields.flatMap((f) => {
-        if (f.id === notebook.titleFieldId) return [];
+        if (f.id === notebook.summary.title && f.type === "text") return [];
         const body = renderValue(f, note.values[f.id]);
         return body ? [{ field: f, body }] : [];
       }),

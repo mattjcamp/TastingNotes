@@ -3,16 +3,12 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { useSave } from "@/components/DbProvider";
 import { StoredPhoto } from "@/components/Photo";
+import { box, small } from "@/components/ui";
 import { call } from "@/lib/db/client";
 import type { Field, FieldValue, Option } from "@/lib/db/types";
 import { parseNumber, today } from "@/lib/format";
 import { preparePhoto } from "@/lib/image";
 import { useAutosave } from "@/lib/useAutosave";
-
-const box =
-  "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 focus:border-rose-800 focus:outline-none";
-const small =
-  "rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 disabled:opacity-50";
 
 type Props = { noteId: string; field: Field; value: FieldValue | undefined };
 

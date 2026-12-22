@@ -11,16 +11,20 @@ export function StarterPicker() {
   const save = useSave();
   const [busy, setBusy] = useState(false);
 
-  async function create(key: string) {
+  // A starter is ready for notes; a blank one opens where you add its fields.
+  async function create(key: string | null) {
     setBusy(true);
-    const creating = call("createNotebookFromStarter", key);
-    if (await save(creating)) router.replace(`/notebook?id=${await creating}`);
+    const creating = key
+      ? call("createNotebookFromStarter", key)
+      : call("createBlankNotebook");
+    if (await save(creating))
+      router.replace(`/notebook${key ? "" : "/edit"}?id=${await creating}`);
     else setBusy(false);
   }
 
   return (
     <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {STARTERS.map((s) => (
+      {[...STARTERS, { key: null, icon: "📓", name: "Make your own" }].map((s) => (
         <li key={s.key}>
           <button
             type="button"

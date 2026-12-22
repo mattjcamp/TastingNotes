@@ -49,7 +49,7 @@ export type Notebook = {
   id: string;
   name: string;
   icon: string;
-  titleFieldId: string | null;
+  summary: Record<SummarySlot, string | null>; // field ids
   sections: Section[];
 };
 
@@ -86,3 +86,26 @@ export type NoteSummary = {
 export type NoteSort = "newest" | "title" | "rating";
 
 export type Photo = { bytes: Uint8Array; mime: string };
+
+// What's inside a file someone picked to import, before anything is saved.
+export type ImportPreview = {
+  kind: "iphone" | "backup";
+  notebooks: {
+    key: string;
+    name: string;
+    icon: string;
+    noteCount: number;
+    // For a backup, whether this same notebook is on this device. For an iPhone
+    // file, whether a notebook with this name is: importing makes a second one.
+    exists: boolean;
+  }[];
+};
+
+export type ImportResult = {
+  notebooks: number;
+  notes: number;
+  photos: number;
+  // Leftovers the iPhone app kept but no longer showed, after a field's type
+  // was changed.
+  skipped: number;
+};
