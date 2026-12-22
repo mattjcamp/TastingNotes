@@ -6,6 +6,7 @@ import { Offline } from "./engine";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
+export const BUCKET = "photos";
 const SESSION = "tasting-notes-account";
 
 // The libraries each report a lost connection in their own way, so notice it here.
@@ -46,4 +47,24 @@ export function storedUser(): User | null {
   } catch {
     return null;
   }
+}
+
+// Deletes the signed-in account and everything in it, for good.
+export async function deleteAccount(userId: string): Promise<void> {
+  const photos = supabase().storage.from(BUCKET);
+  for (;;) {
+    const { data, error } = await photos.list(userId, { limit: 100 });
+    if (error) throw failure(error);
+    if (!data.length) break;
+    const { data: removed, error: refused } = await photos.remove(
+      data.map((f) => `${userId}/${f.name}`),
+    );
+    if (refused) throw failure(refused);
+    if (!removed.length) throw new Error("Your photos couldn't be deleted. Please try again.");
+  }
+  const { error } = await supabase().rpc("delete_account");
+  if (error)
+    throw new Error(
+      "Your photos are gone from the account, but the rest of it isn't yet. Please try again.",
+    );
 }

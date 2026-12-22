@@ -6,7 +6,7 @@ import ConfirmDelete from "@/components/ConfirmDelete";
 import Header from "@/components/Header";
 import { hasAccounts, useAccount } from "@/components/SyncProvider";
 import { box, primary, small } from "@/components/ui";
-import { failure, storedUser, supabase } from "@/lib/sync/supabase";
+import { deleteAccount, failure, storedUser, supabase } from "@/lib/sync/supabase";
 import { flushSaves } from "@/lib/useAutosave";
 
 const MIN_PASSWORD = 8;
@@ -187,6 +187,9 @@ function SignIn() {
         {shown !== "sign-in" && other("sign-in", "I have an account")}
         {shown !== "sign-up" && other("sign-up", "Create an account")}
         {shown === "sign-in" && other("forgot", "Forgot your password?")}
+        <Link href="/privacy" className="font-medium text-rose-900">
+          Privacy
+        </Link>
       </div>
     </section>
   );
@@ -321,7 +324,65 @@ function SignedIn({ email }: { email: string }) {
           }
         />
       </section>
+      <DeleteAccount email={email} />
     </>
+  );
+}
+
+function DeleteAccount({ email }: { email: string }) {
+  const { syncNow, leaveAccount } = useAccount();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const { busy, error, attempt } = useAttempt();
+
+  const run = () =>
+    attempt(async () => {
+      // Asking for the password again keeps a borrowed phone from doing this.
+      const { data, error } = await supabase().auth.signInWithPassword({ email, password });
+      if (error) throw failure(error);
+      await syncNow(); // the last chance to bring over anything made elsewhere
+      await leaveAccount(async () => {
+        await deleteAccount(data.user.id);
+        await signOut();
+      });
+    });
+
+  return (
+    <section>
+      <h2 className="text-lg font-semibold">Delete your account</h2>
+      <p className="mb-3 mt-1 text-sm text-stone-600">
+        This permanently deletes the account and its copy of your notes and photos. Notes on
+        this device stay here. Your other devices stop syncing.
+      </p>
+      {!open ? (
+        <button type="button" className={small} onClick={() => setOpen(true)}>
+          Delete my account…
+        </button>
+      ) : (
+        <form
+          className="grid max-w-sm gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run();
+          }}
+        >
+          <Password isNew={false} value={password} onChange={setPassword} />
+          <Problem text={error} />
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} className={small} onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {busy ? "Deleting…" : "Delete account for good"}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 

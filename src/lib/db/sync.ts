@@ -173,6 +173,19 @@ export function storePhoto(sql: Sql, id: string, bytes: Uint8Array, thumb: Uint8
   );
 }
 
+// Unties the notes here from an account that no longer exists. They stay, and
+// would all go to the next account someone signs in to.
+export function syncRelease(sql: Sql): void {
+  sql.transaction(() => {
+    sql.run("UPDATE sync_state SET owner = NULL, cursor = 0, last_synced = NULL");
+    for (const table of SYNCED_TABLES)
+      sql.run(
+        `INSERT INTO outbox (table_name, row_id) SELECT '${table}', id FROM ${table} WHERE true
+         ON CONFLICT DO NOTHING`,
+      );
+  });
+}
+
 // Removes every note from this device, without touching the account.
 export function syncErase(sql: Sql): void {
   applying(sql, () => {

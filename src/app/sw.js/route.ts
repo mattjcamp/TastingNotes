@@ -17,6 +17,7 @@ const PAGES = [
   "/note/edit",
   "/data",
   "/account",
+  "/privacy",
 ];
 const EXTRAS = [
   "/manifest.webmanifest",

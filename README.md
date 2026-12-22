@@ -22,6 +22,20 @@ Accounts and sync are optional. To turn them on, copy `.env.local.example` to
 `.env.local` and fill in the two values from a Supabase project that has had
 `supabase/migrations/` applied to it.
 
+## Put it online
+
+The app is on Vercel, with these settings outside the code:
+
+- **Vercel:** the two values from `.env.local.example` as environment variables.
+  They are built in, so deploy again after changing them.
+- **Supabase, Authentication > URL Configuration:** the site's address as the
+  Site URL, and that address followed by `/**` plus `http://localhost:3000/**` as
+  redirect URLs. Email links go there.
+- **Supabase, Authentication > Emails:** an email service of our own (Resend).
+  The built-in one only sends to members of the Supabase project.
+- **Database changes:** apply new files in `supabase/migrations/` before merging
+  the code that uses them.
+
 ## How it fits together
 
 - `src/lib/db/`: the database. `schema.ts` has the tables, `api.ts` the queries,

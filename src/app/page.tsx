@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import Header, { headerAction } from "@/components/Header";
+import SafariHint from "@/components/SafariHint";
 import { MoveButtons } from "@/components/ui";
 import { useSave } from "@/components/DbProvider";
 import { hasAccounts, useAccount } from "@/components/SyncProvider";
@@ -38,6 +39,7 @@ export default function HomePage() {
             Your notes aren&apos;t syncing. <span className="font-medium underline">See why</span>
           </Link>
         )}
+        {notebooks && <SafariHint />}
         {notebooks?.length === 0 && firstSync && (
           <p className="p-4 text-center text-stone-500">Getting your notes…</p>
         )}
@@ -111,6 +113,11 @@ export default function HomePage() {
               )}
             </div>
           </>
+        )}
+        {notebooks && (
+          <Link href="/privacy" className="mx-auto mt-4 block w-fit px-3 py-2 text-sm text-stone-500">
+            Privacy
+          </Link>
         )}
       </main>
     </>
